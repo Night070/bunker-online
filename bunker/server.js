@@ -70,6 +70,7 @@ function create() {
     code,
     users: [],
     host: null,
+    locked: false,
     g: null,
     settings: { story: false, speech: 30, talk: 60, vote: 60 },
     chat: [],
@@ -136,6 +137,7 @@ function sync(r) {
           me: p.id,
           users,
           host: r.host,
+          locked: r.locked,
           settings: r.settings,
           rev: r.rev,
           undo: !!r.undo,
@@ -226,6 +228,7 @@ wss.on('connection', (ws) => {
           p = u
         } else {
           check(!r.g, 'Партия уже началась')
+          check(!r.locked, 'Ведущий закрыл вход в комнату')
           check(r.users.length < 16, 'Комната заполнена')
           check(
             !r.users.some((x) => x.name.toLowerCase() === name.toLowerCase()),
@@ -300,6 +303,10 @@ wss.on('connection', (ws) => {
             r.host = target.id
             r.note('Роль ведущего передана игроку ' + target.name)
           }
+        } else if (a === 'lock') {
+          check(host && !r.g)
+          r.locked = !r.locked
+          r.note(r.locked ? 'Ведущий закрыл вход' : 'Ведущий открыл вход')
         } else if (a === 'ready' && !r.g) p.ready = !p.ready
         else if (a === 'settings' && !r.g && host) {
           let { story, speech, talk, vote } = m
