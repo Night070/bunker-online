@@ -13,6 +13,8 @@ function draw(a) {
   return a.splice(randomInt(a.length), 1)[0]
 }
 function schedule(n) {
+  if (n === 2) return [0, 0, 0, 0, 1]
+  if (n === 3) return [0, 0, 0, 1, 1]
   return [0, ...[7, 5, 4, 4].map((min, i) => +(n >= min) + +(n >= 15 - i * 2))]
 }
 const live = (g) => g.people.filter((c) => !c.out)
@@ -25,18 +27,17 @@ function start(r) {
   )
   let pools = decks.map((a) => a.slice()),
     people = []
-  for (let j = 0; j < (users.length < 4 ? 2 : 1); j++)
-    for (let u of users)
-      people.push({
-        id: people.length,
-        uid: u.id,
-        name: u.name + (users.length < 4 ? ' · ' + (j + 1) : ''),
-        av: (u.av + 8 * j) % 16,
-        cards: pools.slice(0, 7).map(draw),
-        open: [],
-        used: false,
-        out: false,
-      })
+  for (let u of users)
+    people.push({
+      id: people.length,
+      uid: u.id,
+      name: u.name,
+      av: u.av,
+      cards: pools.slice(0, 7).map(draw),
+      open: [],
+      used: false,
+      out: false,
+    })
   let n = people.length
   r.users = users
   r.g = {
