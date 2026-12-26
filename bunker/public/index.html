@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,interactive-widget=resizes-content"
+    />
+    <title>Бункер • Игра для компании</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <main id="home"></main>
+    <section id="room" hidden>
+      <header id="top"></header>
+      <article id="side"></article>
+      <div id="scene"></div>
+      <aside id="chat">
+        <h2 id="chathead"></h2>
+        <div id="messages"></div>
+        <button hidden id="new" data-a="down"></button>
+        <div id="quote"></div>
+        <form id="say">
+          <textarea
+            rows="2"
+            maxlength="500"
+            placeholder="Написать сообщение…"
+            aria-label="Сообщение"
+          ></textarea
+          ><button aria-label="Отправить">
+            <svg><use href="/i.svg#send" /></svg>
+          </button>
+        </form>
+      </aside>
+      <footer id="actions"></footer>
+      <nav></nav>
+    </section>
+    <dialog><div id="modal"></div></dialog>
+    <div role="status" id="toast"></div>
+  </body>
+</html>

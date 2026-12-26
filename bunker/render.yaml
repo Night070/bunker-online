@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: bunker-party
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MAX_ROOMS
+        value: "40"
+      - key: NODE_OPTIONS
+        value: "--max-old-space-size=256"
