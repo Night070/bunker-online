@@ -205,16 +205,14 @@ function resolve(r) {
 function finish(r) {
   let g = r.g,
     survivors = g.people.filter((c) => (r.settings.story ? !c.dead : !c.out))
-  let pair = new Set(survivors.map((c) => c.cards[1].sex)).size === 2
   let help = useful(
     survivors.flatMap((c) => c.cards.slice(0, 6)),
     g.disaster,
   )
-  let win = (g.people.length < 8 || pair) && (!r.settings.story || help.length)
+  const win = !r.settings.story || help.length > 0
   g.final = {
     survivors: survivors.map((c) => c.name),
     winners: win ? survivors.map((c) => c.name) : [],
-    pair,
     help,
     seconds: Math.round((Date.now() - g.started) / 1000),
   }
