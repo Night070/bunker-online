@@ -1,0 +1,9 @@
+{
+  "name": "bunker-last-shelter",
+  "version": "3.0.0",
+  "description": "Бункер — Последний приют: multiplayer survival game",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "check": "node --check server.js && node --check public/app.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "express": "^4.21.2", "socket.io": "^4.8.1" }
+}
