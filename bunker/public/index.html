@@ -7,8 +7,8 @@
       content="width=device-width,initial-scale=1,interactive-widget=resizes-content"
     />
     <title>Бункер • Игра для компании</title>
-    <link rel="stylesheet" href="/style.css" />
-    <script defer src="/app.js"></script>
+    <link rel="stylesheet" href="/style.css?v=2" />
+    <script defer src="/app.js?v=2"></script>
   </head>
   <body>
     <main id="home"></main>
@@ -33,7 +33,10 @@
           </button>
         </form>
       </aside>
-      <footer id="actions"></footer>
+      <footer>
+        <div id="actions"></div>
+        <section id="deck" aria-label="Ваши карты" hidden></section>
+      </footer>
       <nav></nav>
     </section>
     <dialog><div id="modal"></div></dialog>
