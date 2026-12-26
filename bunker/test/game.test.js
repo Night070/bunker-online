@@ -153,3 +153,38 @@ for (const n of [2, 3, 6])
       play(r, user, { a: 'endTurn' })
     }
   })
+
+for (let n of [7, 8, 16]) {
+  for (let mode of ['base', 'help', 'noHelp']) {
+    test('Единая цель спасения · ' + n + ' · ' + mode, () => {
+      const r = setup(n, mode !== 'base')
+      const g = r.g
+      // Идентичные анкеты не должны влиять на исход.
+      for (let c of g.people) {
+        c.cards[1] = decks[1][0]
+        if (mode === 'help') c.cards[0] = { ...c.cards[0], tags: ['поддержка'] }
+      }
+      g.disaster = { ...g.disaster, tags: ['поддержка'] }
+      while (g.phase !== 'end') {
+        if (g.phase === 'trial') {
+          play(r, r.users[0], { a: 'challenge' })
+          for (let p of r.users) play(r, p, { a: 'judge', id: true })
+        } else advance(r)
+      }
+      assert.equal(
+        g.final.survivors.length,
+        mode === 'base' ? Math.floor(n / 2) : n,
+      )
+      assert.deepEqual(
+        g.final.winners,
+        mode === 'noHelp' ? [] : g.final.survivors,
+      )
+      assert.deepEqual(Object.keys(g.final).sort(), [
+        'help',
+        'seconds',
+        'survivors',
+        'winners',
+      ])
+    })
+  }
+}
