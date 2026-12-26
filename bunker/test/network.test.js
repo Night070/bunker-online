@@ -50,6 +50,11 @@ test(
     let owner = await connect('create'),
       code = owner.code,
       other = await connect('create')
+    owner.send('lock')
+    await wait(() => owner.locked)
+    assert.match((await connect('join', { code })).error, /закрыл/)
+    owner.send('lock')
+    await wait(() => !owner.locked)
     let clients = [owner]
     for (let i = 1; i < 16; i++) clients.push(await connect('join', { code }))
     assert((await connect('join', { code })).error)

@@ -23,6 +23,8 @@ test('Колоды и таблица', () => {
     decks.map((a) => new Set(a.map((x) => x.name)).size),
     [50, 32, 32, 32, 32, 50, 32, 20, 21, 30],
   )
+  assert.deepEqual(schedule(2), [0, 0, 0, 0, 1])
+  assert.deepEqual(schedule(3), [0, 0, 0, 1, 1])
   for (let i = 4; i <= 16; i++)
     assert.equal(
       schedule(i).join(''),
@@ -48,7 +50,7 @@ for (let n = 2; n <= 16; n++)
     test('Партия ' + n + ' / ' + story, () => {
       let r = setup(n, story),
         g = r.g,
-        N = n < 4 ? n * 2 : n
+        N = n
       assert.equal(g.people.length, N)
       assert(view(r, r.users[0]).people[1].cards.every((x) => x === null))
       assert.throws(() => play(r, r.users[1], { a: 'next' }))
@@ -115,4 +117,39 @@ for (let card of decks[6])
     assert(r.g.people[0].used)
     assert.throws(() => play(r, r.users[0], { a: 'special', from: 0, id: 1 }))
     while (r.g.phase !== 'end') advance(r)
+  })
+for (const n of [2, 3, 6])
+  test('Личные карты и один персонаж на игрока: ' + n, () => {
+    const r = setup(n),
+      g = r.g
+    for (const u of r.users) {
+      const people = view(r, u).people,
+        mine = people.filter((c) => c.uid === u.id)
+      assert.equal(mine.length, 1)
+      assert.equal(mine[0].name, u.name)
+      assert.equal(mine[0].cards.filter(Boolean).length, 7)
+      assert(
+        people
+          .filter((c) => c.uid !== u.id)
+          .every((c) => c.cards.every((x) => x === null)),
+      )
+    }
+    while (g.phase !== 'end') {
+      if (g.phase !== 'turn') {
+        advance(r)
+        continue
+      }
+      const c = g.people[g.queue[0]],
+        user = r.users.find((u) => u.id === c.uid),
+        other = r.users.find((u) => u.id !== c.uid)
+      let k = g.round === 1 ? 0 : 6 - g.round + 1
+      assert.equal(c.open.length, g.round - 1)
+      play(r, user, { a: 'show', id: k })
+      assert.equal(
+        view(r, other).people[c.id].cards.filter(Boolean).length,
+        g.round,
+      )
+      assert.throws(() => play(r, user, { a: 'show', id: 1 }))
+      play(r, user, { a: 'endTurn' })
+    }
   })
