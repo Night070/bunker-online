@@ -24,6 +24,7 @@ let S = {},
   blocked = false
 const phases = {
   intro: 'Катастрофа',
+  jobs: 'Выбор профессии',
   explore: 'Исследование',
   turn: 'Раскрытие карт',
   talk: 'Обсуждение',
@@ -247,7 +248,7 @@ function person(c) {
       g &&
       ['explore', 'turn', 'trial', 'jury'].includes(g.phase) &&
       g.active === c.id
-  return `<button data-a="person" data-id="${c.id}" class="person ${active ? 'active' : ''} ${c.out ? 'out' : ''}">${face(c.av)}<strong>${online(u)}${esc(c.name)} ${u.id === S.host ? icon('crown') : ''}</strong><small>${g ? (c.dead ? 'Не выжил' : c.out ? 'Изгнан' : active ? 'В центре внимания' : g.shield.includes(c.id) ? 'Защита' : u.id === S.me ? 'Вы' : u.online ? 'В игре' : 'Не в сети') : !u.online ? 'Не в сети' : c.ready ? '<em>Готов</em>' : 'Ожидание'}</small>${
+  return `<button data-a="person" data-id="${c.id}" class="person ${active ? 'active' : ''} ${c.out ? 'out' : ''}">${face(c.av)}<strong>${online(u)}${esc(c.name)} ${u.id === S.host ? icon('crown') : ''}</strong><small>${g ? (c.dead ? 'Не выжил' : c.out ? 'Изгнан' : active ? 'В центре внимания' : g.marks.includes(c.id) ? 'Чёрная метка' : u.id === S.me ? 'Вы' : u.online ? 'В игре' : 'Не в сети') : !u.online ? 'Не в сети' : c.ready ? '<em>Готов</em>' : 'Ожидание'}</small>${
     g
       ? `<span>${esc(c.open.includes(0) ? c.cards[0].name : 'Профессия скрыта')}</span><div class="backs">${icons
           .slice(1, 6)
@@ -270,7 +271,7 @@ function render() {
     btn('admin', '', 'settings', '', 0, 'Настройки') +
     btn('exit', '', 'log-out', '', 0, 'Выход')
   $('#side').innerHTML = g
-    ? `<h2>${phases[ph]}</h2><div class="clock">${icon('timer')}<b id="timer"></b></div><div class="rounds" data-round="${g.round || 1}">${g.plan.map((v, i) => `<div class="${g.round === i + 1 ? 'current' : ''}">${i + 1 < g.round || ph === 'end' ? icon('check') : '○'} Раунд ${i + 1}<small>${v ? '×' + v : ''}</small></div>`).join('')}</div><div class="goal">Спасение · Мест ${g.seats}</div>${btn('disaster', esc(g.disaster.name), 'radiation', 'dangertext')}${btn('shelter', 'Бункер · ' + S.rooms.filter(Boolean).length + '/5', 'house')}`
+    ? `<h2>${phases[ph]}</h2><div class="clock">${icon('timer')}<b id="timer"></b></div><div class="rounds" data-round="${g.round || 1}">${g.plan.map((v, i) => `<div class="${g.round === i + 1 ? 'current' : ''}">${i + 1 < g.round || ph === 'end' ? icon('check') : '○'} Раунд ${i + 1}<small>${v ? '×' + v : ''}</small></div>`).join('')}</div><div class="goal">Спасение · Мест ${g.seats}</div>${btn('disaster', esc(g.disaster.name), 'radiation', 'dangertext')}${btn('shelter', 'Бункер · ' + S.rooms.filter(Boolean).length + '/' + S.rooms.length, 'house')}`
     : `<h2>Лобби</h2>${info()}<p>Отправьте друзьям ссылку и отметьте готовность.</p>${btn('link', 'Пригласить', 'link')}${host ? btn('admin', 'Параметры', 'settings') : ''}`
   $('#side').innerHTML += btn('log', 'Журнал', 'book-open', 'desktop')
   $('#chathead').innerHTML =
@@ -293,11 +294,41 @@ function render() {
         esc(g.trial.name) +
         ' · ' +
         esc(g.trial.threat.name) +
+        '<br>' +
+        esc(g.trial.threat.desc) +
         '</strong><br>' +
         esc(g.trial.help.join(' / ') || 'Нет совпавших навыков') +
         '</div>',
     )
   $('#actions').innerHTML = actions()
+  if (g?.silent)
+    $('#actions').insertAdjacentHTML(
+      'afterbegin',
+      '<strong>Молчание · без устных подсказок до голосования</strong>',
+    )
+  if (g?.force && ['turn', 'explore'].includes(ph))
+    $('#actions').insertAdjacentHTML(
+      'afterbegin',
+      '<strong>Прямой вопрос · ' + kinds[g.force] + '</strong>',
+    )
+  if (
+    g &&
+    ['turn', 'explore'].includes(ph) &&
+    g.round &&
+    S.rooms.filter(Boolean).length
+  ) {
+    let last = S.rooms[g.recent]
+    if (last)
+      $('#scene').insertAdjacentHTML(
+        'beforeend',
+        btn(
+          'shelter',
+          '<span><b>' + esc(last.name) + '</b> · ' + esc(last.desc) + '</span>',
+          'house',
+          'room-note',
+        ),
+      )
+  }
   renderDeck()
   if (!g) {
     if (host)
@@ -348,6 +379,24 @@ function actions() {
       ? btn('pause', 'Продолжить', 'play', 'primary')
       : 'Игра на паузе'
   let next = host ? btn('next', 'Далее', 'chevron-right') : ''
+  if (ph === 'jobs') {
+    let mine = S.people.find((c) => c.uid === S.me),
+      jobs = extras(mine, 0)
+    return jobs.length > 1 && !mine.chosen
+      ? 'Выберите профессию для финала' +
+          jobs
+            .map((x, i) =>
+              btn(
+                'profession',
+                esc(x.name),
+                'briefcase-business',
+                'primary',
+                i,
+              ),
+            )
+            .join('')
+      : 'Ожидаем выбор профессии' + next
+  }
   if (ph === 'intro') return 'Изучите катастрофу и свои карты' + next
   if (ph === 'end')
     return host
@@ -390,12 +439,22 @@ function actions() {
     return 'Обсудите кандидатов в чате · Голосований осталось ' + g.left + next
   if (ph === 'vote' || ph === 'jury') {
     let label = `<strong>${ph === 'jury' ? esc(g.trial.name) + ' справится?' : 'Голосование' + (g.boost.includes(S.me) ? ' ×2' : '')} · ${g.count} из ${S.users.filter((u) => !u.removed).length}</strong>`
+    if (ph === 'vote' && g.mute.includes(S.me))
+      label += ' · Ваш голос не учитывается'
+    if (ph === 'vote' && g.smear.length)
+      label +=
+        ' · Двойные голоса против ' +
+        g.smear.map((i) => esc(S.people[i].name)).join(', ')
+    if (ph === 'vote' && !g.voted && !g.candidates.length)
+      return label + btn('abstain', 'Нет кандидатов · Пропустить')
     if (g.voted) return label + '<em>Ваш голос принят</em>'
     if (ph === 'jury')
       return (
         label +
         '<span>' +
         esc(g.trial.threat.name) +
+        '<br>' +
+        esc(g.trial.threat.desc) +
         ' · ' +
         esc(g.trial.threat.tags.join(' / ')) +
         '</span>' +
@@ -424,16 +483,20 @@ function actions() {
       next
     )
   let t = g.trial
+  if (t.threat.safe) return 'Всё спокойно · Угроза пройдена' + next
   return (
     `<div><strong>${t.out ? 'Изгнанные' : 'Бункер'} · ${esc(t.name)} · ${esc(t.threat.name)}</strong><br>Нужно любое из умений — ${t.threat.tags.join(', ')}. ${t.help.length ? 'Помогает ' + esc(t.help.join(', ')) : 'Помощи нет'}</div>` +
     btn('challenge', 'Оспорить', 'vote') +
+    (t.journal && (own || host)
+      ? btn('journal', 'Отменить угрозу журналом', 'book-open')
+      : '') +
     next
   )
 }
 const tags = (x) =>
   x.tags?.length ? '<small>' + x.tags.join(' / ') + '</small>' : ''
 function disaster() {
-  return `<section class="sheet intro">${icon('radiation')}<div class="kicker">Катастрофа</div><h1>${esc(g.disaster.name)}</h1><p>${esc(g.disaster.desc)}</p>${tags(g.disaster)}<p>В убежище можно прожить год. Мест всего ${g.seats}.</p></section>`
+  return `<section class="sheet intro">${icon('radiation')}<div class="kicker">Катастрофа</div><h1>${esc(g.disaster.name)}</h1><p>${esc(g.disaster.desc)}</p>${tags(g.disaster)}<p>Обычный срок в убежище — год. Мест всего ${g.seats}.</p></section>`
 }
 function finale() {
   let f = S.summary
@@ -453,38 +516,139 @@ function hand(c, personal) {
         let open = c.open.includes(k) || (k === 6 && c.used)
         let action = ''
         if (mine && !open && personal && !g.paused) {
-          if (k === 6 && ['explore', 'turn', 'talk'].includes(g.phase))
+          if (k === 6 && canUse(c))
             action = btn('special', 'Применить', 'zap', 'primary', c.id)
           if (
             k < 6 &&
             g.active === c.id &&
             g.phase === 'turn' &&
             !g.shown &&
-            (g.round > 1 || k === 0)
+            canReveal(c, k)
           )
             action = btn('reveal', 'Раскрыть', 'eye', 'primary', k)
         }
         return `<div class="card k${k} ${x ? '' : 'back'}">${icon(x ? icons[k] : 'lock-keyhole')}<small>${kinds[k]}</small><b>${x ? esc(x.name) : 'Закрыто'}</b>${x ? tags(x) + (x.desc ? '<div>' + esc(x.desc) + '</div>' : '') + (open ? '<em>Открыто</em>' : action || '<small>Только вы</small>') : ''}</div>`
       })
       .join('') +
+    c.extra
+      .map(
+        (e) =>
+          '<div class="card k' +
+          e.k +
+          '"><small>' +
+          kinds[e.k] +
+          ' · Дополнительно</small><b>' +
+          esc(e.card.name) +
+          '</b>' +
+          tags(e.card) +
+          '<em>Открыто</em></div>',
+      )
+      .join('') +
     '</div>'
   )
 }
-function special(c) {
-  let x = c.cards[6],
-    op = x.op,
-    list = []
-  if (op === 'room')
-    list = S.rooms.flatMap((v, i) => (v ? [{ name: v.name, id: i }] : []))
-  if (
-    ['replace', 'swap', 'show', 'random', 'both', 'shield', 'ally'].includes(op)
-  )
-    list = S.people
-      .filter((t) => ['replace', 'shield'].includes(op) || t.id !== c.id)
-      .filter((t) => op !== 'ally' || t.uid !== c.uid)
-  let target = !['self', 'cancel', 'time', 'double'].includes(op)
-  return `<h2>${esc(x.name)}</h2><p>${esc(x.desc)}</p><p>Доступно и после изгнания. Обмен возможен только при одинаковой открытости карт. Дополнительное раскрытие — со второго раунда, если останутся карты на будущие ходы.</p>${target ? (list.length ? '<select id="target">' + list.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('') + '</select>' : 'Нет доступных целей') : ''}${!target || list.length ? btn('use', 'Подтвердить', 'zap', 'primary', c.id) : ''}`
+function canReveal(c, k) {
+  return g.round === 1
+    ? k === 0
+    : !g.force || c.open.includes(g.force) || g.force === k
 }
+function effect(c) {
+  return c.cards[6].op === 'repeat' ? g.lastEffect : c.cards[6]
+}
+function canUse(c) {
+  const op = effect(c)?.op
+  if (!op) return false
+  if (['mark', 'revenge', 'revote'].includes(op))
+    return ['result', 'defense'].includes(g.phase)
+  if (['double', 'smear', 'mute'].includes(op))
+    return ['vote', 'talk', 'defense'].includes(g.phase)
+  if (op === 'force')
+    return g.round > 1 && ['turn', 'explore'].includes(g.phase)
+  return ['turn', 'talk', 'explore'].includes(g.phase)
+}
+function extras(c, k) {
+  return [
+    ...(c.open.includes(k) && !c.cards[k].empty ? [c.cards[k]] : []),
+    ...c.extra.filter((e) => e.k === k).map((e) => e.card),
+  ]
+}
+function special(c) {
+  const x = effect(c)
+  if (!x) return 'Пока нет эффекта для повтора'
+  const { op, k } = x
+  let list = null,
+    second = ''
+  const select = (id, rows) =>
+    '<select id="' +
+    id +
+    '">' +
+    rows
+      .map((t) => '<option value="' + t.id + '">' + esc(t.name) + '</option>')
+      .join('') +
+    '</select>'
+  if (['claim', 'expand'].includes(op))
+    list = S.rooms.flatMap((v, i) =>
+      v && v.owner == null ? [{ name: v.name, id: i }] : [],
+    )
+  if (op === 'force')
+    list = kinds.slice(1, 6).map((name, i) => ({ id: i + 1, name }))
+  if (
+    [
+      'cure',
+      'pills',
+      'job',
+      'swap',
+      'mute',
+      'smear',
+      'friend',
+      'age',
+      'take',
+      'details',
+    ].includes(op)
+  ) {
+    list = S.people.filter((t) => {
+      if (['swap', 'friend', 'age', 'take', 'details'].includes(op) && t === c)
+        return false
+      if (op === 'swap') return extras(t, k).length && extras(c, k).length
+      if (op === 'age') return t.open.includes(1) && t.cards[1].age
+      if (op === 'cure' || op === 'pills') return extras(t, 2).length
+      if (op === 'job') return t.open.includes(0)
+      if (op === 'smear') return !t.out
+      return true
+    })
+    if (op === 'take')
+      list = list.flatMap((t) =>
+        extras(t, 4).map((v, j) => ({
+          id: t.id + '-' + j,
+          name: t.name + ' · ' + v.name,
+        })),
+      )
+    if (op === 'details' && g.offer)
+      second =
+        '<label>Какой факт оставить себе?</label>' +
+        select(
+          'item',
+          g.offer.map((v, id) => ({ id, name: v.name })),
+        )
+  }
+  return (
+    '<h2>' +
+    esc(x.name) +
+    '</h2><p>' +
+    esc(x.desc) +
+    '</p>' +
+    (list
+      ? list.length
+        ? select('target', list)
+        : '<p>Нет доступных целей. Попробуйте позже.</p>'
+      : '') +
+    second +
+    (!list || list.length
+      ? btn('use', 'Подтвердить', 'zap', 'primary', c.id)
+      : '')
+  )
+}
+
 const prefs = () =>
   btn(
     'motion',
@@ -575,7 +739,7 @@ function show(a, id) {
       h = '<h2>Настройки</h2>' + prefs()
       break
     case 'rules':
-      h = `<h2>Как играть</h2><p>В бункере хватит воздуха на половину группы с округлением вниз. Убедите остальных, что нужны команде. У каждого игрока один персонаж и один обычный голос. Ведущий может закрыть вход в лобби после сбора друзей.</p><h3>Пять раундов</h3><p>Первый игрок открывает отсек. Затем каждый по очереди раскрывает одну карту и объясняет свой выбор. В первом раунде это профессия. Если время вышло, сервер откроет первую доступную карту. Начинающий меняется по кругу.</p><p>Особое условие можно применить один раз при исследовании, раскрытии или обсуждении, даже после изгнания. Эффекты на голоса и защиту действуют до ближайшего изгнания.</p><h3>Голосование</h3><p>Вдвоём голосуйте в пятом раунде. При 3–4 персонажах голосуйте с четвёртого раунда, при 5–6 с третьего, при 7 и более со второго. С 9 персонажей в пятом раунде два голосования, с 11 также в четвёртом, с 13 в третьем, с 15 во втором.</p><p>После обсуждения тайно выберите кандидата. При ничьей даётся минута на защиту, затем повторное голосование и при необходимости жребий. Изгнанные раскрывают все обычные карты и продолжают голосовать.</p><h3>Финал</h3><p>В базовом режиме побеждают все, кто попал в бункер. Это правило действует при любом числе игроков.</p><p>В истории выживания каждая группа отдельно встречает угрозы. Достаточно одного совпавшего навыка. Бункер помогает только основной группе, багаж остаётся даже после гибели. Любой может оспорить прогноз. Нужно не меньше половины голосов за спасение. Побеждают все выжившие, если хотя бы у одного из них есть навык или предмет против катастрофы.</p>`
+      h = `<h2>Как играть</h2><p>В бункере хватит воздуха на половину группы с округлением вниз. Убедите остальных, что нужны команде. У каждого игрока один персонаж и один обычный голос. Ведущий может закрыть вход в лобби после сбора друзей.</p><h3>Пять раундов</h3><p>Первый игрок открывает отсек. Затем каждый по очереди раскрывает одну карту и объясняет свой выбор. В первом раунде это профессия. Если время вышло, сервер откроет первую доступную карту. Начинающий меняется по кругу.</p><p>Особое условие применяется один раз, в том числе после изгнания. Карты голосования доступны при обсуждении, защите или голосовании. «План Б», «Месть» и «Черная метка» играются на экране результатов или защиты. Остальные карты используйте при исследовании, раскрытии или обсуждении. Дополнительные карты видны по нажатию на портрет.</p><h3>Голосование</h3><p>Вдвоём голосуйте в пятом раунде. При 3–4 персонажах голосуйте с четвёртого раунда, при 5–6 с третьего, при 7 и более со второго. С 9 персонажей в пятом раунде два голосования, с 11 также в четвёртом, с 13 в третьем, с 15 во втором.</p><p>После обсуждения тайно выберите кандидата. При ничьей даётся минута на защиту, затем повторное голосование и при необходимости жребий. Изгнанные раскрывают все обычные карты и продолжают голосовать.</p><h3>Финал</h3><p>В базовом режиме побеждают все, кто попал в бункер. Это правило действует при любом числе игроков.</p><p>В истории выживания каждая группа отдельно встречает угрозы. Достаточно одного совпавшего навыка. Бункер помогает только основной группе, багаж остаётся даже после гибели. Любой может оспорить прогноз. Нужно не меньше половины голосов за спасение. Побеждают все выжившие, если хотя бы у одного из них есть навык или предмет против катастрофы.</p>`
       break
     case 'players':
       h =
@@ -632,7 +796,7 @@ function show(a, id) {
         S.rooms
           .map(
             (x, i) =>
-              `<p>№ ${i + 1} · ${x ? esc(x.name) + ' ' + tags(x) : 'Закрыт'}</p>`,
+              `<p>№ ${i + 1} · ${x ? esc(x.name) + (x.owner != null ? ' · ' + esc(S.people[x.owner].name) : '') + '<br>' + esc(x.desc) + '<br>' + tags(x) : 'Закрыт'}</p>`,
           )
           .join('')
       break
@@ -809,8 +973,18 @@ document.addEventListener('click', async (e) => {
         'Открыть карту «' + S.people[g.active].cards[i].name + '»?',
         () => act('show', i),
       )
+    case 'abstain':
+      return act('vote', null)
+    case 'journal':
+      return act('journal')
+    case 'profession':
+      return act('profession', i)
     case 'use':
-      act('special', Number($('#target')?.value), { from: i })
+      const [target, item] = ($('#target')?.value || '').split('-')
+      act('special', Number(target), {
+        from: i,
+        item: Number(item ?? $('#item')?.value),
+      })
       return closeModal()
     case 'exit':
       return ask(
@@ -882,12 +1056,8 @@ function renderDeck() {
         !g.shown &&
         g.active === c.id &&
         k < 6 &&
-        (g.round > 1 || k === 0)
-      const special =
-        k === 6 &&
-        !open &&
-        !g.paused &&
-        ['explore', 'turn', 'talk'].includes(g.phase)
+        canReveal(c, k)
+      const special = k === 6 && !open && !g.paused && canUse(c)
       const label = open
         ? k === 6
           ? 'Сыграно'

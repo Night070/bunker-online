@@ -1235,3 +1235,29 @@ footer {
     display: none;
   }
 }
+
+.room-note {
+  flex: none;
+  max-width: 96%;
+  font-weight: 400;
+  font-size: 0.92rem;
+  line-height: 1.26;
+  background: #17110bed;
+}
+.room-note b {
+  color: var(--gold);
+}
+.intro p {
+  white-space: pre-line;
+}
+.invite {
+  overflow-wrap: anywhere;
+}
+#modal select {
+  margin: 0.5rem 0;
+}
+@media (max-width: 960px) {
+  .room-note {
+    font-size: 0.84rem;
+  }
+}
