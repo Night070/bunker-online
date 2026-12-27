@@ -35,6 +35,7 @@ function start(r) {
       av: u.av,
       cards: pools.slice(0, 7).map(draw),
       open: [],
+      extra: [],
       used: false,
       out: false,
     })
@@ -56,10 +57,17 @@ function start(r) {
     results: [],
     tests: [],
     boost: [],
-    shield: [],
+    offers: {},
+    friends: {},
+    marks: [],
+    mute: [],
+    smear: [],
     queue: [],
     candidates: [],
   }
+  for (let c of people)
+    if (['details', 'repeat'].includes(c.cards[6].op))
+      r.g.offers[c.uid] = [draw(pools[5]), draw(pools[5])]
   r.note('Ведущий начал партию · ' + r.g.disaster.name)
   phase(r, 'intro', 15)
 }
@@ -79,6 +87,9 @@ function round(r) {
     do {
       g.first = (g.first + 1) % g.people.length
     } while (g.people[g.first].out)
+  g.force = null
+  g.silent = false
+  g.smear = []
   g.round++
   g.left = g.plan[g.round - 1]
   g.queue = g.people
@@ -103,29 +114,45 @@ function reveal(r, c, k) {
 }
 function discuss(r) {
   let g = r.g
+  g.previous = null
+  g.redone = false
   g.retry = false
   g.candidates = []
   phase(r, 'talk', r.settings.talk)
 }
 function beginVote(r) {
   let g = r.g
-  if (!g.retry)
-    g.candidates = live(g)
-      .map((c) => c.id)
-      .filter((i) => !g.shield.includes(i))
+  g.silent = false
+  if (!g.retry) g.candidates = live(g).map((c) => c.id)
+
   phase(r, 'vote', r.settings.vote)
 }
 function count(r) {
   let g = r.g,
-    scores = g.candidates.map((i) => ({ i, n: 0 })),
+    scores = g.candidates.map((i) => ({
+      i,
+      n: g.marks.filter((id) => id === i).length,
+    })),
     votes = []
   for (let u of r.users) {
     let id = g.ballots[u.id]
     if (id == null) continue
-    let weight = g.boost.includes(u.id) ? 2 : 1
+    let weight = g.mute.includes(u.id)
+      ? 0
+      : (g.boost.includes(u.id) ? 2 : 1) * (g.smear.includes(id) ? 2 : 1)
     scores.find((x) => x.i === id).n += weight
-    votes.push(u.name + ' → ' + g.people[id].name + (weight > 1 ? ' ×2' : ''))
+    votes.push(
+      u.name + ' → ' + g.people[id].name + (weight !== 1 ? ' ×' + weight : ''),
+    )
   }
+  g.lastBallots = { ...g.ballots }
+  g.previous = null
+  for (let id of g.marks)
+    if (g.candidates.includes(id))
+      votes.push('Чёрная метка → ' + g.people[id].name)
+  g.marks = []
+  g.boost = []
+  g.mute = []
   let leaders = scores
     .filter((x) => x.n === Math.max(...scores.map((y) => y.n)))
     .map((x) => x.i)
@@ -146,10 +173,20 @@ function count(r) {
     g.candidates = leaders
     phase(r, 'defense', 60)
   } else {
+    g.lastLoser = loser.id
     loser.out = true
-    loser.open = keys.slice()
+    g.beforeExile = loser.open.slice()
+    if (
+      !g.people.some(
+        (x) =>
+          !x.used &&
+          (x.cards[6].op === 'revote' ||
+            (x.cards[6].op === 'repeat' && g.lastEffect?.op === 'revote')),
+      )
+    )
+      loser.open = keys.slice()
     g.left--
-    g.shield = []
+
     g.boost = []
     g.candidates = []
     phase(r, 'result', 18)
@@ -158,9 +195,28 @@ function count(r) {
 function finale(r) {
   let g = r.g
   g.people.forEach((c) => (c.open = keys.slice()))
+  if (g.people.some((c) => c.extra.some((e) => e.k === 0)))
+    return phase(r, 'jobs', 25)
+  startTests(r)
+}
+function startTests(r) {
+  const g = r.g
   if (!r.settings.story) return finish(r)
   g.queue = [...live(g), ...g.people.filter((c) => c.out)].map((c) => c.id)
+  let room = g.rooms.find((x) => x.effect === 'decade')
+  if (room) {
+    let i = g.queue.findIndex((id) => accessible(g, g.people[id], room))
+    if (i >= 0) g.queue.splice(i + 1, 0, g.queue[i])
+  }
   nextTest(r)
+}
+function resources(x) {
+  return [
+    ...x.cards.slice(0, 6).filter((_, i) => !x.dead || i === 4),
+    ...x.extra
+      .filter((e) => (x.dead ? e.k === 4 : e.k !== 0))
+      .map((e) => e.card),
+  ]
 }
 function useful(resources, challenge) {
   return resources
@@ -170,22 +226,25 @@ function useful(resources, challenge) {
 function nextTest(r) {
   let g = r.g,
     c = g.people[g.queue[0]]
+  if (c?.dead) {
+    g.queue.shift()
+    return nextTest(r)
+  }
   if (!c) return finish(r)
   let threat = draw(g.pools[8]),
-    resources = g.people
-      .filter((x) => x.out === c.out)
-      .flatMap((x) => (x.dead ? [x.cards[4]] : x.cards.slice(0, 6)))
-  if (!c.out) resources.push(...g.rooms)
+    group = g.people.filter((x) => x.out === c.out).flatMap(resources)
+  group.push(...g.rooms.filter((x) => accessible(g, c, x)))
   g.trial = {
     name: c.name,
     out: c.out,
     threat,
-    help: useful(resources, threat),
+    journal: !g.journalUsed && group.some((x) => x.effect === 'journal'),
+    help: threat.safe ? ['Всё спокойно'] : useful(group, threat),
   }
   phase(r, 'trial', 25)
   r.note(c.name + ' · ' + threat.name)
 }
-function resolve(r) {
+function resolve(r, skip = false) {
   let g = r.g,
     t = g.trial
   let yes = Object.values(g.ballots).filter(Boolean).length
@@ -193,6 +252,12 @@ function resolve(r) {
     g.phase === 'trial'
       ? !!t.help.length
       : yes >= Math.ceil(r.users.filter((p) => !p.removed).length / 2)
+  if (skip) {
+    g.journalUsed = true
+    t.ok = true
+    t.help = ['Загадочный журнал']
+    r.note('Угроза отменена журналом')
+  }
   if (g.phase === 'jury') t.yes = yes
   g.people[g.queue.shift()].dead = !t.ok
   g.tests.push(t)
@@ -205,10 +270,7 @@ function resolve(r) {
 function finish(r) {
   let g = r.g,
     survivors = g.people.filter((c) => (r.settings.story ? !c.dead : !c.out))
-  let help = useful(
-    survivors.flatMap((c) => c.cards.slice(0, 6)),
-    g.disaster,
-  )
+  let help = useful(survivors.flatMap(resources), g.disaster)
   const win = !r.settings.story || help.length > 0
   g.final = {
     survivors: survivors.map((c) => c.name),
@@ -222,6 +284,8 @@ function finish(r) {
 function advance(r) {
   let g = r.g
   switch (g.phase) {
+    case 'jobs':
+      return startTests(r)
     case 'intro':
       return round(r)
     case 'explore':
@@ -231,12 +295,7 @@ function advance(r) {
       )
     case 'turn': {
       let c = g.people[g.queue.shift()]
-      if (!g.shown)
-        reveal(
-          r,
-          c,
-          keys.find((i) => !c.open.includes(i)),
-        )
+      if (!g.shown) reveal(r, c, allowed(g, c)[0])
       if (g.queue.length) return phase(r, 'turn', r.settings.speech)
       return g.left ? discuss(r) : round(r)
     }
@@ -246,6 +305,7 @@ function advance(r) {
     case 'vote':
       return count(r)
     case 'result':
+      if (g.lastLoser != null) g.people[g.lastLoser].open = keys.slice()
       return g.left ? discuss(r) : round(r)
     case 'trial':
     case 'jury':
@@ -254,110 +314,244 @@ function advance(r) {
       check(false)
   }
 }
+function allowed(g, c) {
+  if (g.round === 1) return [0]
+  let free = keys.filter((i) => !c.open.includes(i))
+  return free.includes(g.force) ? [g.force] : free
+}
+function bundle(c, k) {
+  return [
+    ...(c.open.includes(k) && !c.cards[k].empty ? [c.cards[k]] : []),
+    ...c.extra.filter((v) => v.k === k).map((v) => v.card),
+  ]
+}
+function put(c, k, a) {
+  c.extra = c.extra.filter((v) => v.k !== k)
+  a = [...a]
+  if (c.open.includes(k))
+    c.cards[k] = a.shift() || { empty: true, name: 'Карта сброшена', tags: [] }
+  for (let card of a) c.extra.push({ k, card })
+}
+function accessible(g, c, room) {
+  return (room.owner == null ? false : g.people[room.owner].out) === c.out
+}
+function legal(g, p) {
+  return g.candidates.filter(
+    (i) => !g.friends[p.id]?.includes(i) && g.previous?.[p.id] !== i,
+  )
+}
 function special(r, p, m) {
   let g = r.g,
     c = Number.isInteger(m.from) && g.people[m.from],
     t = Number.isInteger(m.id) && g.people[m.id]
-  check(
-    ['explore', 'turn', 'talk'].includes(g.phase) && c?.uid === p.id && !c.used,
-  )
-  let { op, k, name } = c.cards[6],
-    label = ''
-  let other = () => {
-    check(t && c !== t, 'Выберите другого персонажа')
+  check(c?.uid === p.id && !c.used)
+  const original = c.cards[6],
+    x = original.op === 'repeat' ? g.lastEffect : original
+  check(x, 'Ещё нет сыгранной карты')
+  const { op, k } = x
+  const post = ['result', 'defense'].includes(g.phase)
+  const normal = ['explore', 'turn', 'talk'].includes(g.phase)
+  if (['mark', 'revenge', 'revote'].includes(op))
+    check(post, 'Сыграйте сразу после голосования')
+  else if (['double', 'smear', 'mute'].includes(op))
+    check(
+      ['talk', 'vote', 'defense'].includes(g.phase),
+      'Сыграйте перед голосованием или во время него',
+    )
+  else check(normal, 'Дождитесь исследования, хода или обсуждения')
+  let label = ''
+  function target(other = false) {
+    check(t && (!other || t !== c), 'Выберите игрока')
     label = ' → ' + t.name
   }
-  function eligible(x) {
-    return keys.filter((i) => i > 0 && !x.open.includes(i))
-  }
-  function extra(x, i) {
-    let a = eligible(x)
-    check(
-      g.round > 1 &&
-        !x.out &&
-        a.length >
-          5 -
-            g.round +
-            Number(g.queue.includes(x.id) && !(g.queue[0] === x.id && g.shown)),
-      'Нельзя лишать игрока будущего хода',
-    )
-    check(i === undefined || a.includes(i), 'Карта уже открыта или недоступна')
-    return i ?? pick(a)
+  const opened = (i) => {
+    check(g.opened.includes(i), 'Выберите открытый отсек')
+    return g.rooms[i]
   }
   switch (op) {
-    case 'self':
-    case 'replace': {
-      let x = op === 'self' ? c : t
-      check(x && g.pools[k].length, 'Колода пуста')
-      label = ' → ' + x.name
-      let old = x.cards[k]
-      x.cards[k] = draw(g.pools[k])
-      g.pools[k].push(old)
-      if (x.open.includes(k)) label += ' · ' + x.cards[k].name
+    case 'cure':
+    case 'pills':
+      target()
+      check(bundle(t, 2).length, 'Нужно открытое здоровье')
+      put(t, 2, [])
+      if (op === 'pills') {
+        let card = draw(g.pools[5])
+        t.extra.push({ k: 5, card })
+        label += ' · ' + card.name
+      }
+      break
+    case 'silence':
+      g.silent = true
+      break
+    case 'expand': {
+      let old = opened(m.id)
+      check(old.owner == null, 'Отсек уже присвоен')
+      g.rooms[m.id] = draw(g.pools[9])
+      g.opened.push(g.rooms.length)
+      g.rooms.push(draw(g.pools[9]))
+      label = ' · ' + g.rooms[m.id].name + ' и ' + g.rooms.at(-1).name
       break
     }
-    case 'swap':
-      other()
-      check(
-        c.open.includes(k) === t.open.includes(k),
-        'Обе карты должны быть открыты или обе закрыты',
-      )
-      ;[c.cards[k], t.cards[k]] = [t.cards[k], c.cards[k]]
+    case 'swap': {
+      target(true)
+      let a = bundle(c, k),
+        b = bundle(t, k)
+      check(a.length && b.length, 'Оба должны открыть эти карты')
+      put(c, k, b)
+      put(t, k, a)
       break
-    case 'show':
-    case 'random':
-    case 'both': {
-      other()
-      let i = extra(t, op === 'show' && k ? k : undefined)
-      if (op === 'show' && !k && g.end) g.end += 15000
-      let j = op === 'both' ? extra(c) : null
-      reveal(r, t, i)
-      if (j != null) reveal(r, c, j)
+    }
+    case 'shuffle': {
+      let group = live(g).filter((v) => bundle(v, k).length)
+      check(group.length > 1, 'Нужны открытые карты хотя бы двух игроков')
+      let pool = group.flatMap((v) => bundle(v, k))
+      for (let v of group)
+        put(
+          v,
+          k,
+          bundle(v, k).map(() => draw(pool)),
+        )
       break
     }
     case 'double':
-    case 'ally': {
-      if (op === 'ally') {
-        other()
-        check(t.uid !== c.uid)
+      g.boost.push(p.id)
+      break
+    case 'smear':
+      target()
+      check(!t.out)
+      g.smear.push(t.id)
+      g.mute.push(p.id)
+      break
+    case 'mute':
+      target()
+      g.mute.push(t.uid)
+      break
+    case 'revote': {
+      check(!g.redone, 'Переголосование уже назначено')
+      if (g.phase === 'result') {
+        g.people[g.lastLoser].out = false
+        g.people[g.lastLoser].open = g.beforeExile
+        g.left++
       }
-      let uid = op === 'ally' ? t.uid : c.uid
-      check(!g.boost.includes(uid))
-      g.boost.push(uid)
+      g.previous = { ...g.lastBallots }
+      g.retry = false
+      g.redone = true
+      g.results.at(-1).title += ' · отменено'
+      beginVote(r)
       break
     }
-    case 'shield':
+    case 'job':
+      target()
+      check(t.open.includes(0), 'Профессия ещё закрыта')
+      t.cards[0] = draw(g.pools[0])
+      label += ' · ' + t.cards[0].name
+      break
+    case 'friend':
+      target(true)
+      check(!c.out)
+      ;(g.friends[t.uid] ??= []).push(c.id)
+      break
+    case 'second': {
+      let card = draw(g.pools[0])
+      c.extra.push({ k: 0, card })
+      label = ' · ' + card.name
+      break
+    }
+    case 'claim': {
+      let room = opened(m.id)
+      check(room.owner == null)
+      g.rooms[m.id] = { ...room, owner: c.id }
+      label = ' · ' + room.name
+      break
+    }
+    case 'mark':
+    case 'revenge': {
+      let against = g.people.filter((v) => g.lastBallots[v.uid] === c.id)
+      check(against.length, 'Против вас не голосовали')
+      if (op === 'mark') {
+        check(
+          g.phase === 'defense' ||
+            g.left ||
+            g.plan.slice(g.round).some(Boolean),
+          'Голосований больше нет',
+        )
+        g.marks.push(...against.map((v) => v.id))
+      } else {
+        let sources = against.filter((v) => v !== c && bundle(v, 4).length)
+        check(sources.length, 'У голосовавших нет открытого багажа')
+        for (let v of sources) {
+          put(c, 4, [...bundle(c, 4), ...bundle(v, 4)])
+          put(v, 4, [])
+        }
+      }
+      break
+    }
+    case 'age': {
+      target(true)
       check(
-        t &&
-          !t.out &&
-          !g.shield.includes(t.id) &&
-          live(g).length - g.shield.length > 2,
-        'Должны остаться хотя бы два кандидата',
+        t.open.includes(1) && t.cards[1].age,
+        'Выберите персонажа с открытым возрастом',
       )
-      g.shield.push(t.id)
-      label = ' → ' + t.name
+      let age = t.cards[1].age
+      c.cards[1] = {
+        ...c.cards[1],
+        age,
+        name:
+          c.cards[1].name.split(' ')[0] +
+          ' ' +
+          t.cards[1].name.split(' ').slice(1).join(' '),
+      }
       break
-    case 'time':
-      check(g.end)
-      g.end += 30000
+    }
+    case 'take': {
+      target(true)
+      let a = bundle(t, 4)
+      check(Number.isInteger(m.item) && a[m.item], 'Выберите открытый багаж')
+      put(c, 4, [...bundle(c, 4), ...a.splice(m.item, 1)])
+      put(t, 4, a)
       break
-    case 'room':
-      check(g.opened.includes(m.id))
-      g.rooms[m.id] = draw(g.pools[9])
-      label = ' · ' + g.rooms[m.id].name
+    }
+    case 'force':
+      check(
+        g.round > 1 &&
+          ['turn', 'explore'].includes(g.phase) &&
+          keys.includes(m.id) &&
+          m.id > 0 &&
+          g.queue.some(
+            (i, j) => (j || !g.shown) && !g.people[i].open.includes(m.id),
+          ),
+        'Выберите закрытую категорию до конца круга со второго раунда',
+      )
+      g.force = m.id
+      label =
+        ' · ' +
+        ['Профессия', 'Биология', 'Здоровье', 'Хобби', 'Багаж', 'Факт'][m.id]
       break
-    case 'cancel':
-      check(r.undo?.special, 'Сразу после другого особого условия')
-      r.g = r.undo.g
-      r.g.people[c.id].used = true
+    case 'details': {
+      target(true)
+      check([0, 1].includes(m.item))
+      let a = g.offers[c.uid]
+      check(a)
+      c.extra.push({ k: 5, card: a[m.item] })
+      t.extra.push({ k: 5, card: a[1 - m.item] })
+      label +=
+        ' · ' + a[1 - m.item].name + ' / ' + c.name + ' · ' + a[m.item].name
       break
+    }
     default:
       check(false)
   }
   c.used = true
-  r.note(c.name + ' · ' + name + label)
-  return op
+  g.lastEffect = x
+  r.note(
+    c.name +
+      ' · ' +
+      (original.op === 'repeat' ? original.name + ' → ' : '') +
+      x.name +
+      label,
+  )
 }
+
 function play(r, p, m) {
   let g = r.g,
     host = r.host === p.id,
@@ -405,7 +599,10 @@ function play(r, p, m) {
       break
     case 'show':
       check(
-        own && g.phase === 'turn' && !g.shown && (g.round > 1 || m.id === 0),
+        own &&
+          g.phase === 'turn' &&
+          !g.shown &&
+          allowed(g, g.people[g.queue[0]]).includes(m.id),
       )
       reveal(r, g.people[g.queue[0]], m.id)
       g.shown = true
@@ -415,15 +612,34 @@ function play(r, p, m) {
       advance(r)
       break
     case 'special': {
-      let op = special(r, p, m)
-      r.undo = op === 'cancel' ? null : { special: true, g: snapshot }
+      special(r, p, m)
+      r.undo = { g: snapshot }
       return
     }
+    case 'profession': {
+      let c = g.people.find((x) => x.uid === p.id)
+      check(g.phase === 'jobs' && !c.chosen && Number.isInteger(m.id))
+      let jobs = bundle(c, 0)
+      check(jobs[m.id])
+      let chosen = jobs.splice(m.id, 1)[0]
+      put(c, 0, [chosen, ...jobs])
+      c.chosen = true
+      r.note(c.name + ' выбирает профессию · ' + chosen.name)
+      if (g.people.every((x) => x.chosen || bundle(x, 0).length < 2))
+        startTests(r)
+      break
+    }
+    case 'journal':
+      check(g.phase === 'trial' && g.trial.journal && (own || host))
+      resolve(r, true)
+      break
     case 'vote':
     case 'judge':
       check(
         a === 'vote'
-          ? g.phase === 'vote' && g.candidates.includes(m.id)
+          ? g.phase === 'vote' &&
+              (legal(g, p).includes(m.id) ||
+                (!legal(g, p).length && m.id === null))
           : g.phase === 'jury' && typeof m.id === 'boolean',
       )
       check(!(p.id in g.ballots), 'Вы уже проголосовали')
@@ -431,7 +647,7 @@ function play(r, p, m) {
       if (r.users.every((u) => u.removed || u.id in g.ballots)) advance(r)
       break
     case 'challenge':
-      check(g.phase === 'trial')
+      check(g.phase === 'trial' && !g.trial.threat.safe)
       phase(r, 'jury', 30)
       r.note(p.name + ' просит голосование по угрозе')
       break
@@ -516,13 +732,27 @@ function view(r, p) {
       shown,
       left,
       trial,
-      candidates,
+      candidates: g.phase === 'vote' ? legal(g, p) : candidates,
+      recent: g.opened.at(-1),
       active: g.queue[0],
       count: Object.keys(g.ballots).length,
       voted: p.id in g.ballots,
       boost: g.boost,
-      shield: g.shield,
-      canCancel: !!r.undo?.special,
+      force: g.force,
+      silent: g.silent,
+      lastEffect: g.lastEffect,
+      offer: g.people.some(
+        (c) =>
+          c.uid === p.id &&
+          !c.used &&
+          (c.cards[6].op === 'details' ||
+            (c.cards[6].op === 'repeat' && g.lastEffect?.op === 'details')),
+      )
+        ? g.offers[p.id]
+        : null,
+      mute: g.mute,
+      smear: g.smear,
+      marks: g.marks,
     },
     people: g.people.map(({ cards, used, open, ...rest }) => ({
       ...rest,
