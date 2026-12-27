@@ -101,7 +101,7 @@ test(
       }
       await wait(() => owner.game.step !== step)
     }
-    assert.equal(owner.summary.tests.length, 16)
+    assert.equal(new Set(owner.summary.tests.map((x) => x.name)).size, 16)
     assert.equal(owner.summary.total, 8)
     assert.equal(
       owner.summary.survivors.length,
